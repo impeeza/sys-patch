@@ -96,6 +96,6 @@ Software is built on the shoulders of giants. This tool wouldn't be possible wit
 - Switchbrew (libnx, switch-examples)
 - DevkitPro (toolchain)
 - [minIni](https://github.com/compuphase/minIni)
-- [libtesla](https://github.com/WerWolv/libtesla)
+- [libultrahand](https://github.com/ppkantorski/libultrahand) (fork of [libtesla](https://github.com/WerWolv/libtesla))
 - [Shoutout to the best switch cfw setup guide](https://rentry.org/SwitchHackingIsEasy)
 - N

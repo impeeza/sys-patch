@@ -45,26 +45,57 @@ TARGET		:=	sys-patch-overlay
 BUILD		:=	build
 SOURCES		:=	src ../common/minIni
 DATA		:=	data
-INCLUDES	:=	include ../common libtesla/include
+INCLUDES	:=	include ../common
 
 NO_ICON		:=  1
+
+# libultrahand (enhanced libtesla + libultra from Ultrahand Overlay)
+include $(TOPDIR)/lib/libultrahand/ultrahand.mk
 
 #---------------------------------------------------------------------------------
 # options for code generation
 #---------------------------------------------------------------------------------
-ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
+ARCH	:=	-march=armv8-a+simd+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections -fdata-sections \
+			-fomit-frame-pointer -finline-small-functions \
+			-fno-strict-aliasing -frename-registers -falign-functions=16 \
 			$(ARCH) $(DEFINES) $(CUSTOM_DEFINES)
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 
-CXXFLAGS	:= $(CFLAGS) -std=c++23 -fno-exceptions
+#---------------------------------------------------------------------------------
+# options for libultrahand
+#---------------------------------------------------------------------------------
+# per-overlay theme.ini / wallpaper / lang/*.json live in /config/sys-patch/
+UI_OVERRIDE_PATH := /config/sys-patch/
+CFLAGS	+=	-DUI_OVERRIDE_PATH="\"$(UI_OVERRIDE_PATH)\""
+
+# clock / temperature / battery widget in the header
+CFLAGS	+=	-DUSING_WIDGET_DIRECTIVE=1
+
+# smaller binary, requires <exception_wrap.hpp> in main.cpp
+CFLAGS	+=	-DUSE_EXCEPTION_WRAP=1
+
+CXXFLAGS	:= $(CFLAGS) -std=c++23 -fno-exceptions -fno-rtti \
+			-fno-unwind-tables -fno-asynchronous-unwind-tables \
+			-ffast-math -Wno-dangling-else
 
 ASFLAGS	:=	-g $(ARCH)
-LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map) \
+			-Wl,--gc-sections -Wl,--as-needed \
+			-Wl,-wrap,__cxa_throw -Wl,-wrap,_Unwind_Resume -Wl,-wrap,__gxx_personality_v0
 
-LIBS	:= -lnx
+LIBS	:= -lcurl -lz -lminizip -lmbedtls -lmbedx509 -lmbedcrypto -lnx
+
+# link-time optimization with parallel LTRANS jobs
+NPROC := $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 1)
+ifeq ($(strip $(NPROC)),)
+	NPROC := 1
+endif
+CFLAGS		+= -flto=$(NPROC)
+CXXFLAGS	+= -flto=$(NPROC)
+LDFLAGS		+= -flto=$(NPROC) -fuse-linker-plugin
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
@@ -204,7 +235,8 @@ all	:	 $(OUTPUT).ovl
 
 $(OUTPUT).ovl		:	$(OUTPUT).elf $(OUTPUT).nacp
 	@elf2nro $< $@ $(NROFLAGS)
-	@echo "built ... $(notdir $(OUTPUT).ovl)"
+	@printf 'ULTR' >> $@
+	@echo "built ... $(notdir $(OUTPUT).ovl) (Ultrahand signature added)"
 
 $(OUTPUT).elf	:	$(OFILES)
 
