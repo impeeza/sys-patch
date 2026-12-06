@@ -10,6 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: devkitpro/devkita64
+    permissions:
+      contents: write # needed by action-gh-release to create the release/tag
 
     steps:
     - name: Checkout
@@ -18,6 +20,10 @@ jobs:
         fetch-tags: true
         path: sys-patch
         submodules: recursive
+
+    - name: Install libultrahand dependencies
+      run: |
+        dkp-pacman -Sy --noconfirm --needed switch-curl switch-zlib switch-mbedtls
 
     - name: Build sys-patch
       run: |

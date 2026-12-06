@@ -1,3 +1,3 @@
-[submodule "overlay/libtesla"]
-	path = overlay/libtesla
-	url = https://github.com/WerWolv/libtesla
+[submodule "overlay/lib/libultrahand"]
+	path = overlay/lib/libultrahand
+	url = https://github.com/ppkantorski/libultrahand

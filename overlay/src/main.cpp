@@ -1,6 +1,6 @@
 #define TESLA_INIT_IMPL // If you have more than one file using the tesla header, only define this in the main one
-#define STBTT_STATIC
-#include <tesla.hpp>    // The Tesla Header
+#include <exception_wrap.hpp> // required by USE_EXCEPTION_WRAP (see Makefile)
+#include <tesla.hpp>          // libultrahand's libtesla
 #include <string>
 #include <string_view>
 #include "minIni/minIni.h"
@@ -26,70 +26,13 @@ auto split_log_value(std::string_view value) -> std::pair<std::string, std::stri
     };
 }
 
-class ColouredListItem : public tsl::elm::ListItem {
-public:
-    ColouredListItem(const std::string& text, const std::string& value, tsl::Color value_colour)
-        : tsl::elm::ListItem(text, value), m_value_colour(value_colour) {
-    }
-
-    void draw(tsl::gfx::Renderer *renderer) override {
-        if (this->m_touched && Element::getInputMode() == tsl::InputMode::Touch) {
-            renderer->drawRect(ELEMENT_BOUNDS(this), a(tsl::style::color::ColorClickAnimation));
-        }
-
-        if (this->m_maxWidth == 0) {
-            if (!this->m_value.empty()) {
-                auto [valueWidth, valueHeight] = renderer->drawString(this->m_value.c_str(), false, 0, 0, 20, tsl::style::color::ColorTransparent);
-                this->m_maxWidth = this->getWidth() - valueWidth - 70;
-            } else {
-                this->m_maxWidth = this->getWidth() - 40;
-            }
-
-            auto [width, height] = renderer->drawString(this->m_text.c_str(), false, 0, 0, 23, tsl::style::color::ColorTransparent);
-            this->m_trunctuated = width > this->m_maxWidth;
-
-            if (this->m_trunctuated) {
-                this->m_scrollText = this->m_text + "        ";
-                auto [scrollWidth, scrollHeight] = renderer->drawString(this->m_scrollText.c_str(), false, 0, 0, 23, tsl::style::color::ColorTransparent);
-                this->m_scrollText += this->m_text;
-                this->m_textWidth = scrollWidth;
-                this->m_ellipsisText = renderer->limitStringLength(this->m_text, false, 22, this->m_maxWidth);
-            } else {
-                this->m_textWidth = width;
-            }
-        }
-
-        renderer->drawRect(this->getX(), this->getY(), this->getWidth(), 1, a(tsl::style::color::ColorFrame));
-        renderer->drawRect(this->getX(), this->getTopBound(), this->getWidth(), 1, a(tsl::style::color::ColorFrame));
-
-        if (this->m_trunctuated) {
-            if (this->m_focused) {
-                renderer->enableScissoring(this->getX(), this->getY(), this->m_maxWidth + 40, this->getHeight());
-                renderer->drawString(this->m_scrollText.c_str(), false, this->getX() + 20 - this->m_scrollOffset, this->getY() + 45, 23, tsl::style::color::ColorText);
-                renderer->disableScissoring();
-                if (this->m_scrollAnimationCounter == 90) {
-                    if (this->m_scrollOffset == this->m_textWidth) {
-                        this->m_scrollOffset = 0;
-                        this->m_scrollAnimationCounter = 0;
-                    } else {
-                        this->m_scrollOffset++;
-                    }
-                } else {
-                    this->m_scrollAnimationCounter++;
-                }
-            } else {
-                renderer->drawString(this->m_ellipsisText.c_str(), false, this->getX() + 20, this->getY() + 45, 23, a(tsl::style::color::ColorText));
-            }
-        } else {
-            renderer->drawString(this->m_text.c_str(), false, this->getX() + 20, this->getY() + 45, 23, a(tsl::style::color::ColorText));
-        }
-
-        renderer->drawString(this->m_value.c_str(), false, this->getX() + this->m_maxWidth + 45, this->getY() + 45, 20, a(m_value_colour));
-    }
-
-private:
-    tsl::Color m_value_colour;
-};
+// libultrahand's ListItem supports per-item value colours natively,
+// so no custom draw() override is needed anymore.
+auto make_coloured_item(const std::string& text, const std::string& value, tsl::Color value_colour) -> tsl::elm::ListItem* {
+    auto item = new tsl::elm::ListItem(text, value);
+    item->setValueColor(value_colour);
+    return item;
+}
 
 auto does_file_exist(const char* path) -> bool {
     Result rc{};
@@ -243,7 +186,7 @@ public:
     ConfigEntry config_es3{"es", "es_12.0.0-18.1.0", true};
     ConfigEntry config_es4{"es", "es_19.0.0-21.2.0", true};
     ConfigEntry config_es5{"es", "es_22.0.0+", true};
-    ConfigEntry config_am1{"am", "am_homebrew_fix_22.0.0+ ", true};
+    ConfigEntry config_am1{"am", "am_homebrew_fix_22.0.0+", true};
     ConfigEntry config_olsc1{"olsc", "olsc_6.0.0-14.1.2", true};
     ConfigEntry config_olsc2{"olsc", "olsc_15.0.0-18.1.0", true};
     ConfigEntry config_olsc3{"olsc", "olsc_19.0.0+", true};
@@ -295,17 +238,17 @@ public:
                 if (status.starts_with("Patched")) {
                     const auto is_sys_patch = status.ends_with("(sys-patch)");
                     const auto display_value = detail.empty() ? std::string{"Patched"} : "Patched @ " + detail;
-                    user->list->addItem(new ColouredListItem(
+                    user->list->addItem(make_coloured_item(
                         Key,
                         display_value,
                         is_sys_patch ? colour_syspatch : colour_file
                     ));
                 } else if (status.starts_with("Unpatched") || status.starts_with("Disabled")) {
-                    user->list->addItem(new ColouredListItem(Key, Value, colour_unpatched));
+                    user->list->addItem(make_coloured_item(Key, Value, colour_unpatched));
                 } else if (user->last_section == "stats") {
-                    user->list->addItem(new ColouredListItem(Key, Value, tsl::style::color::ColorDescription));
+                    user->list->addItem(make_coloured_item(Key, Value, tsl::infoTextColor));
                 } else {
-                    user->list->addItem(new ColouredListItem(Key, Value, tsl::style::color::ColorText));
+                    user->list->addItem(new tsl::elm::ListItem(Key, Value));
                 }
 
                 return 1;
@@ -327,9 +270,9 @@ public:
         auto frame = new tsl::elm::OverlayFrame("sys-patch", VERSION_WITH_HASH);
         auto list = new tsl::elm::List();
 
-        auto options = new tsl::elm::ListItem("Options");
-        auto toggle = new tsl::elm::ListItem("Toggle patches");
-        auto log = new tsl::elm::ListItem("Log");
+        auto options = new tsl::elm::ListItem("Options", ult::DROPDOWN_SYMBOL);
+        auto toggle = new tsl::elm::ListItem("Toggle patches", ult::DROPDOWN_SYMBOL);
+        auto log = new tsl::elm::ListItem("Log", ult::DROPDOWN_SYMBOL);
 
         options->setClickListener([](u64 keys) -> bool {
             if (keys & HidNpadButton_A) {
@@ -365,7 +308,7 @@ public:
     }
 };
 
-// libtesla already initialized fs, hid, pl, pmdmnt, hid:sys and set:sys
+// libultrahand already initializes fs (incl. sdmc), hid, pl, pmdmnt, hid:sys, set:sys, spl, spsm, nifm and sockets
 class SysPatchOverlay final : public tsl::Overlay {
 public:
     std::unique_ptr<tsl::Gui> loadInitialGui() override {
